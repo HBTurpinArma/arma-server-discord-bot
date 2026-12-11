@@ -3025,6 +3025,58 @@ def _() -> None:
     assert asyncio.run(cog._nudge(rows[1], "chase")) is False, "no chase-up while booked"
 
 
+@check("the ticket card is pinned in its thread, quietly")
+def _() -> None:
+    from types import SimpleNamespace
+
+    from cogs.ctc import CTC
+
+    events: list[str] = []
+
+    class Notice:
+        type = discord.MessageType.pins_add
+        author = SimpleNamespace(id=1)
+
+        async def delete(self):
+            events.append("notice deleted")
+
+    class Channel:
+        async def history(self, limit):
+            yield SimpleNamespace(type=discord.MessageType.default, author=SimpleNamespace(id=1))
+            yield Notice()
+
+    def card(pinned, fail=None):
+        async def pin(reason=None):
+            if fail:
+                raise fail
+            events.append("pinned")
+
+        return SimpleNamespace(id=5, pinned=pinned, pin=pin, channel=Channel())
+
+    cog = CTC.__new__(CTC)
+    cog.bot = SimpleNamespace(user=SimpleNamespace(id=1),
+                              logger=SimpleNamespace(warning=lambda m: events.append("warned")))
+    in_thread, in_channel = {"thread_id": "9"}, {"thread_id": None}
+
+    asyncio.run(cog.pin_card(card(False)))
+    assert events == ["pinned", "notice deleted"], "pinned, and the notice tidied away"
+
+    events.clear()
+    asyncio.run(cog.ensure_pinned(card(True), in_thread))
+    asyncio.run(cog.ensure_pinned(card(False), in_channel))
+    asyncio.run(cog.ensure_pinned(None, in_thread))
+    assert not events, "already pinned, or not in a thread: left alone"
+    asyncio.run(cog.ensure_pinned(card(False), in_thread))
+    assert events[0] == "pinned", "an older thread's card is pinned when it is redrawn"
+
+    events.clear()
+    forbidden = discord.Forbidden(
+        SimpleNamespace(status=403, reason="Forbidden"), {"code": 50013, "message": "x"}
+    )
+    asyncio.run(cog.pin_card(card(False, fail=forbidden)))
+    assert events == ["warned"], "no permission: logged, nothing breaks"
+
+
 @check("panels redraw on startup, so config changes reach them")
 def _() -> None:
     src = (ROOT.parent / "cogs" / "ctc.py").read_text(encoding="utf-8")

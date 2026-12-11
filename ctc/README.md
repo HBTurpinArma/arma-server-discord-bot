@@ -104,11 +104,14 @@ whatever they were made as.
 
 View Channel, Send Messages, Embed Links, Read Message History,
 Create Public Threads, Create Private Threads, Send Messages in Threads,
-Manage Messages (to delete thread notices), and Mention All Roles — the last
+Manage Messages (to delete thread notices), Pin Messages (to pin each request's
+card at the top of its thread), and Mention All Roles — the last
 only if the instructor role is not set "Allow anyone to @mention this role",
 otherwise pings render but never notify.
 
-Permission integer `377957346304` covers all of those.
+Permission integer `377957346304` covers all of those except Pin Messages,
+which Discord now has as its own permission, separate from Manage Messages:
+grant it to the bot's role on the queue channel. Without it everything else works and cards stay unpinned.
 
 Members need **View Channel** on the parent channel; thread visibility is
 inherited and cannot be granted separately. Deny them Send Messages and allow

@@ -611,6 +611,8 @@ class CTC(Scheduling, commands.Cog, name="ctc"):
 
             if message is None:
                 message = await target.send(embed=embed, view=view)
+            if thread_id:
+                await self.pin_card(message)
 
             # Some badges can only be run by particular people, so the pings
             # are assembled per badge rather than once for the whole batch.
@@ -690,6 +692,33 @@ class CTC(Scheduling, commands.Cog, name="ctc"):
             await message.edit(**self.card(row))
         except discord.HTTPException as error:
             self.bot.logger.warning(f"CTC: could not refresh #{row['id']}: {error}")
+            return
+        await self.ensure_pinned(message, row)
+
+    async def ensure_pinned(self, message: Any, row: Any) -> None:
+        """Pin a card that is not pinned yet. Catches threads opened before
+        cards were pinned, the next time their card is redrawn."""
+        if message is not None and row["thread_id"] and getattr(message, "pinned", True) is False:
+            await self.pin_card(message)
+
+    async def pin_card(self, message: Any) -> None:
+        """Pin the ticket card in its thread, so it is one click away however
+        long the thread gets, and remove Discord's "pinned a message" notice.
+
+        Best effort: without the Pin Messages permission the card simply
+        stays unpinned.
+        """
+        try:
+            await message.pin(reason="Badge request card")
+            async for notice in message.channel.history(limit=5):
+                if (
+                    notice.type is discord.MessageType.pins_add
+                    and notice.author.id == self.bot.user.id
+                ):
+                    await notice.delete()
+                    break
+        except discord.HTTPException as error:
+            self.bot.logger.warning(f"CTC: could not pin the card {message.id}: {error}")
 
     async def post_to_thread(self, row: Any, content: str) -> None:
         if not row["thread_id"]:
@@ -1314,6 +1343,8 @@ class CTC(Scheduling, commands.Cog, name="ctc"):
                 f"CTC: could not answer {action} on #{request_id}, redrawing the card: {error}"
             )
             await self.refresh_ticket(updated)
+        else:
+            await self.ensure_pinned(getattr(interaction, "message", None), updated)
         await self.post_to_thread(updated, f"<@{interaction.user.id}> {verb}.")
         await self.finish_request(updated)
 
